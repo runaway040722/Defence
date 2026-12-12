@@ -77,13 +77,14 @@ async function start(u){if(started)return;started=true;U=u;const admin=u.email==
     showLoad('회원 확인 중…',.05);
     const me=await db.doc('users/'+u.uid).get();
     if(!me.exists){started=false;askInvite(u);return;}
-    const nick=me.data().nick;
+    const nick=me.data().nick;NICK=nick;
     showLoad('게임 버전 확인 중…',.12);
     const meta=await db.doc('game/meta').get();
     if(!meta.exists){showLoad('아직 서버에 게임 파일이 없어요',0);if(admin){$('lact').innerHTML='<button class="go" id="upb">📤 게임 파일 올리기</button>';$('upb').onclick=()=>pdUpload();}else $('lerr').textContent='관리자가 게임을 올릴 때까지 기다려 주세요';return;}
     const M=meta.data();let html=ls('pd_game_ver')===String(M.ver)?ls('pd_game_html'):null;
-    if(!html){const parts=[];for(let i=0;i<M.n;i++){showLoad('게임 받는 중… '+(i+1)+'/'+M.n,.15+.7*i/M.n);const d=await db.doc('game/c'+i).get();if(!d.exists)throw new Error('게임 파일 조각이 없어요 ('+i+')');parts.push(d.data().p);}
-      html=parts.join('');if(ls('pd_game_html',html)!==null||true){ls('pd_game_ver',String(M.ver));}}
+    if(!html){const parts=[];for(let i=0;i<M.n;i++){showLoad('게임 받는 중… '+(i+1)+'/'+M.n,.15+.7*i/M.n);const d=await db.doc('game/'+(M.fmt===2?'v'+M.ver+'_':'c')+i).get();if(!d.exists)throw new Error('게임 파일 조각이 없어요 ('+i+')');parts.push(d.data().p);}
+      html=parts.join('');if(M.size&&html.length!==M.size)throw new Error('게임 파일이 업데이트 중이에요. 잠시 후 다시 시도해 주세요');ls('pd_game_ver',null);ls('pd_game_html',html);if(ls('pd_game_html')===html)ls('pd_game_ver',String(M.ver));}
+    GVER=M.ver;
     showLoad('세이브 불러오는 중…',.9);
     KEY=BASEKEY+u.uid;const sv=await db.doc('saves/'+u.uid).get(),loc=ls(KEY);lt=+ls('pd_t_'+u.uid)||0;
     if(sv.exists){const c=sv.data();if(!loc||(c.t||0)>lt){ls(KEY,c.data);lt=c.t||0;ls('pd_t_'+u.uid,String(lt));}}
@@ -92,7 +93,7 @@ async function start(u){if(started)return;started=true;U=u;const admin=u.email==
     const inj='<script>window.__PD_USER='+JSON.stringify(u.uid)+';window.__PD_NICK='+JSON.stringify(nick)+';window.__PD_ADMIN='+(admin?'true':'false')+';<\/script>';
     html=html.replace(/<head([^>]*)>/i,m=>m+inj);
     const f=$('game');f.srcdoc=html;f.style.display='block';$('gate').style.display='none';
-    timer=setInterval(tick,4000);
+    timer=setInterval(tick,4000);if(last)pushRank(last);
   }catch(e){started=false;showLoad('불러오기 실패',0);$('lerr').textContent=(e&&e.message)||String(e);$('lact').innerHTML='<button class="small" onclick="location.reload()">다시 시도</button> <button class="small" id="lo">로그아웃</button>';$('lo').onclick=()=>pdLogout();}}
 function askInvite(u){showLoad('초대코드를 입력해 주세요',0);$('lact').innerHTML='<input id="inv2" placeholder="초대코드"><button class="go" id="ib">확인</button><button class="small" id="lo2">로그아웃</button>';
   $('lo2').onclick=()=>pdLogout();
@@ -101,7 +102,17 @@ function decodeNick(email){const s=email.split('@')[0].slice(1),A='abcdefghijklm
 function tick(){const cur=ls(KEY);if(cur!=null&&cur!==last){last=cur;dirty=true;lt=Date.now();ls('pd_t_'+U.uid,String(lt));}
   if(dirty&&Date.now()-(tick.up||0)>15000)flush();}
 async function flush(){if(!U||!dirty)return;const cur=ls(KEY);if(cur==null)return;dirty=false;tick.up=Date.now();
-  try{await db.doc('saves/'+U.uid).set({data:cur,t:lt,size:cur.length});syncMsg('☁ 저장됨 '+new Date().toLocaleTimeString());}catch(e){dirty=true;syncMsg('⚠ 서버 저장 실패 (다시 시도할게요)');}}
+  try{await db.doc('saves/'+U.uid).set({data:cur,t:lt,size:cur.length});await pushRank(cur);syncMsg('☁ 저장됨 '+new Date().toLocaleTimeString());}catch(e){dirty=true;syncMsg('⚠ 서버 저장 실패 (다시 시도할게요)');}}
+let NICK='',lastRank='',GVER=null;
+setInterval(async()=>{if(!U||!GVER||document.hidden)return;try{const m=await db.doc('game/meta').get();if(m.exists&&m.data().ver!==GVER)showNew();}catch(e){}},180000);
+function showNew(){if(document.getElementById('pdNew'))return;const d=document.createElement('div');d.id='pdNew';d.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:100;background:#ff3fa4;color:#fff;padding:10px 16px;border-radius:12px;font-weight:900;font-size:14px;box-shadow:0 4px 20px #0008;cursor:pointer;white-space:nowrap';
+  d.textContent='🔄 새 버전이 나왔어요! 눌러서 적용';d.onclick=async()=>{d.textContent='저장하고 새로고침 중…';tick();dirty=true;await flush();location.reload();};document.body.appendChild(d);}
+
+async function pushRank(cur){try{const S=JSON.parse(cur);const r={nick:NICK,stage:S.cleared||0,inf:S.infBest||0,sv:(S.svBest&&S.svBest.t)||0,svk:(S.svBest&&S.svBest.k)||0,mg:S.mgBest||0,rn:S.rnBest||0,bh:S.bhBest||0,chars:(S.owned||[]).length};
+  const k=JSON.stringify(r);if(k===lastRank)return;r.t=Date.now();await db.doc('ranks/'+U.uid).set(r);lastRank=k;}catch(e){}}
+window.pdRanks=async()=>(await db.collection('ranks').get()).docs.map(d=>Object.assign({id:d.id},d.data()));
+window.pdMembers=async()=>(await db.collection('users').get()).docs.map(d=>({id:d.id,nick:d.data().nick}));
+window.pdUid=()=>U&&U.uid;
 function syncMsg(m){try{const d=$('game').contentDocument;const el=d&&d.getElementById('pdSync');if(el)el.textContent=m;}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){tick();flush();}});
 window.addEventListener('pagehide',()=>{tick();flush();});
@@ -109,8 +120,10 @@ window.pdUpload=()=>{if(!U||U.email!==ADMIN)return;const inp=document.createElem
   inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const txt=await f.text();
     if(!/PUMP DEFENCE/.test(txt)||!/__PD_USER/.test(txt)){alert('펌프디펜스_서버게임.html 파일을 골라 주세요');return;}
     const n=Math.ceil(txt.length/CHUNK),ver=Date.now();
-    try{for(let i=0;i<n;i++){await db.doc('game/c'+i).set({p:txt.slice(i*CHUNK,(i+1)*CHUNK),ver});}
-      await db.doc('game/meta').set({n,ver,size:txt.length});alert('게임 업데이트 완료! ('+n+'조각) 새로고침하면 새 버전이 적용돼요');location.reload();}
+    try{const om=await db.doc('game/meta').get(),old=om.exists?om.data():null;
+      for(let i=0;i<n;i++){await db.doc('game/v'+ver+'_'+i).set({p:txt.slice(i*CHUNK,(i+1)*CHUNK),ver});}
+      await db.doc('game/meta').set({n,ver,size:txt.length,fmt:2});
+      if(old){for(let i=0;i<old.n;i++){try{await db.doc('game/'+(old.fmt===2?'v'+old.ver+'_':'c')+i).delete();}catch(_){}}}alert('게임 업데이트 완료! ('+n+'조각) 새로고침하면 새 버전이 적용돼요');location.reload();}
     catch(e){alert('업로드 실패: '+((e&&e.message)||e));}};
   inp.click();};
 }
