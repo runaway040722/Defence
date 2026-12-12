@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<title>Pump Defence</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0716;color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
+#gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(circle at 50% 30%,#2a1450,#0b0716 70%)}
+.box{width:100%;max-width:360px;background:#16102acc;border:1px solid #3fd8ff55;border-radius:18px;padding:22px 20px;box-shadow:0 0 40px #3fd8ff22}
+h1{margin:0 0 4px;text-align:center;font-size:30px;font-weight:900;letter-spacing:2px;background:linear-gradient(90deg,#ff3fa4,#ffd84a,#3fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;font-size:12px;color:#a99cc8;margin-bottom:16px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid #3a2e5c;background:#1f1640;color:#a99cc8;font-weight:800;font-size:15px}
+.tabs button.on{background:#ff3fa4;border-color:#ff3fa4;color:#fff}
+input{width:100%;box-sizing:border-box;margin:5px 0;padding:12px;border-radius:10px;border:1px solid #3a2e5c;background:#0b0716;color:#fff;font-size:16px}
+.go{width:100%;margin-top:10px;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#ff3fa4,#b366ff);color:#fff;font-size:17px;font-weight:900}
+.go:disabled{opacity:.5}
+.err{min-height:18px;color:#ff6b6b;font-size:13px;margin-top:8px;text-align:center;white-space:pre-line}
+.note{font-size:11px;color:#8a7fae;margin-top:10px;line-height:1.5;text-align:center}
+#load{display:none;text-align:center}#load .bar{height:8px;background:#1f1640;border-radius:4px;overflow:hidden;margin:14px 0 6px}#load .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff3fa4,#3fd8ff);transition:width .2s}
+#game{position:fixed;inset:0;width:100%;height:100%;height:100dvh;border:0;display:none;background:#0b0716}
+.small{padding:6px 12px;border-radius:8px;border:1px solid #3a2e5c;background:#1f1640;color:#a99cc8;font-size:12px;margin-top:10px}
+</style></head><body>
+<div id="gate"><div class="box"><h1>PUMP DEFENCE</h1><div class="sub" id="sub">닉네임과 비밀번호로 시작하세요</div>
+ <div id="form">
+  <div class="tabs"><button data-m="in" class="on">로그인</button><button data-m="up">회원가입</button></div>
+  <input id="nick" placeholder="닉네임 (2~12자)" maxlength="12" autocomplete="username">
+  <input id="pw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="current-password">
+  <input id="pw2" type="password" placeholder="비밀번호 확인" style="display:none" autocomplete="new-password">
+  <input id="inv" placeholder="초대코드" style="display:none" autocomplete="off" autocapitalize="characters">
+  <button class="go" id="go">로그인</button><div class="err" id="err"></div>
+  <div class="note">초대코드가 있어야 가입할 수 있어요.<br>다른 사이트에서 쓰는 비밀번호는 쓰지 마세요.</div>
+ </div>
+ <div id="load"><div id="lmsg">불러오는 중…</div><div class="bar"><i id="lbar"></i></div><div class="err" id="lerr"></div><div id="lact"></div></div>
+</div></div>
+<iframe id="game" title="Pump Defence" allow="fullscreen; autoplay"></iframe>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+{
+const CFG={"apiKey": "AIzaSyDIerMWhYyOP4YYEAyHEefaTO-NvVq3J2w", "authDomain": "defence-8a7fd.firebaseapp.com", "projectId": "defence-8a7fd", "storageBucket": "defence-8a7fd.firebasestorage.app", "messagingSenderId": "550919503453", "appId": "1:550919503453:web:21805a106df92e783f57b4"},ADMIN='poj2w4ylxmf4q@pumpdefence.app',BASEKEY='pumpGachaDefense_release__',CHUNK=300000;
+const $=id=>document.getElementById(id);
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null}};
+function b32(s){const by=new TextEncoder().encode(s),A='abcdefghijklmnopqrstuvwxyz234567';let o='',v=0,b=0;for(const x of by){v=(v<<8)|x;b+=8;while(b>=5){o+=A[(v>>>(b-5))&31];b-=5;}}if(b>0)o+=A[(v<<(5-b))&31];return o;}
+const emailOf=n=>'p'+b32(n.trim().toLowerCase())+'@pumpdefence.app';
+let mode='in',busy=false,signing=false,started=false;
+function setM(m){mode=m;document.querySelectorAll('.tabs button').forEach(b=>b.className=b.dataset.m===m?'on':'');$('pw2').style.display=$('inv').style.display=m==='up'?'block':'none';$('go').textContent=m==='up'?'회원가입하고 시작':'로그인';$('err').textContent='';}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setM(b.dataset.m));
+const err=m=>{$('err').textContent=m;};
+const showForm=()=>{$('form').style.display='block';$('load').style.display='none';$('sub').textContent='닉네임과 비밀번호로 시작하세요';};
+const showLoad=(m,p)=>{$('form').style.display='none';$('load').style.display='block';$('lmsg').textContent=m;if(p!=null)$('lbar').style.width=(p*100)+'%';};
+if(!CFG||!window.firebase){showForm();err(!CFG?'아직 서버 설정이 안 됐어요 (Firebase 설정값 필요)':'서버 연결 스크립트를 못 불러왔어요. 인터넷을 확인해 주세요');}
+else{
+firebase.initializeApp(CFG);const auth=firebase.auth(),db=firebase.firestore();
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+const nickOk=n=>n.length>=2&&n.length<=12&&/^[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ_\-.]+$/.test(n);
+function aerr(e){const c=e&&e.code||'';return c.includes('email-already-in-use')?'이미 있는 닉네임이에요':c.includes('weak-password')?'비밀번호는 6자 이상으로 해주세요':(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')||c.includes('invalid-login'))?'닉네임 또는 비밀번호가 틀렸어요':c.includes('too-many-requests')?'시도가 너무 많아요. 잠시 후 다시 해주세요':c.includes('api-key')?'서버 설정값(apiKey)이 틀렸어요. 관리자에게 알려 주세요':c.includes('operation-not-allowed')?'Firebase에서 이메일/비밀번호 로그인이 꺼져 있어요':c.includes('network')?'인터넷 연결을 확인해 주세요':'오류: '+(c||e.message||e);}
+async function go(){if(busy)return;const n=$('nick').value.trim(),p=$('pw').value;
+  if(!nickOk(n))return err('닉네임은 2~12자 한글·영문·숫자로 해주세요');if(p.length<6)return err('비밀번호는 6자 이상으로 해주세요');
+  busy=true;$('go').disabled=true;err('');
+  try{
+    if(mode==='up'){const inv=$('inv').value.trim();if(p!==$('pw2').value)throw{msg:'비밀번호 확인이 달라요'};if(!inv)throw{msg:'초대코드를 입력해 주세요'};
+      signing=true;const cr=await auth.createUserWithEmailAndPassword(emailOf(n),p);
+      try{await db.doc('users/'+cr.user.uid).set({nick:n,invite:inv,created:firebase.firestore.FieldValue.serverTimestamp()});}
+      catch(e){try{await cr.user.delete();}catch(_){await auth.signOut();}signing=false;throw{msg:'초대코드가 틀렸어요'};}
+      signing=false;start(cr.user);}
+    else{await auth.signInWithEmailAndPassword(emailOf(n),p);}
+  }catch(e){signing=false;err(e.msg||aerr(e));}
+  busy=false;$('go').disabled=false;}
+$('go').onclick=go;['nick','pw','pw2','inv'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')go();});
+auth.onAuthStateChanged(u=>{if(signing)return;if(u)start(u);else if(!started)showForm();});
+window.pdLogout=async()=>{await flush();await auth.signOut();location.reload();};
+
+let U=null,KEY='',last=null,dirty=false,lt=0,timer=null;
+async function start(u){if(started)return;started=true;U=u;const admin=u.email===ADMIN;
+  try{
+    showLoad('회원 확인 중…',.05);
+    const me=await db.doc('users/'+u.uid).get();
+    if(!me.exists){started=false;askInvite(u);return;}
+    const nick=me.data().nick;
+    showLoad('게임 버전 확인 중…',.12);
+    const meta=await db.doc('game/meta').get();
+    if(!meta.exists){showLoad('아직 서버에 게임 파일이 없어요',0);if(admin){$('lact').innerHTML='<button class="go" id="upb">📤 게임 파일 올리기</button>';$('upb').onclick=()=>pdUpload();}else $('lerr').textContent='관리자가 게임을 올릴 때까지 기다려 주세요';return;}
+    const M=meta.data();let html=ls('pd_game_ver')===String(M.ver)?ls('pd_game_html'):null;
+    if(!html){const parts=[];for(let i=0;i<M.n;i++){showLoad('게임 받는 중… '+(i+1)+'/'+M.n,.15+.7*i/M.n);const d=await db.doc('game/c'+i).get();if(!d.exists)throw new Error('게임 파일 조각이 없어요 ('+i+')');parts.push(d.data().p);}
+      html=parts.join('');if(ls('pd_game_html',html)!==null||true){ls('pd_game_ver',String(M.ver));}}
+    showLoad('세이브 불러오는 중…',.9);
+    KEY=BASEKEY+u.uid;const sv=await db.doc('saves/'+u.uid).get(),loc=ls(KEY);lt=+ls('pd_t_'+u.uid)||0;
+    if(sv.exists){const c=sv.data();if(!loc||(c.t||0)>lt){ls(KEY,c.data);lt=c.t||0;ls('pd_t_'+u.uid,String(lt));}}
+    last=ls(KEY);
+    showLoad('시작!',1);
+    const inj='<script>window.__PD_USER='+JSON.stringify(u.uid)+';window.__PD_NICK='+JSON.stringify(nick)+';window.__PD_ADMIN='+(admin?'true':'false')+';<\/script>';
+    html=html.replace(/<head([^>]*)>/i,m=>m+inj);
+    const f=$('game');f.srcdoc=html;f.style.display='block';$('gate').style.display='none';
+    timer=setInterval(tick,4000);
+  }catch(e){started=false;showLoad('불러오기 실패',0);$('lerr').textContent=(e&&e.message)||String(e);$('lact').innerHTML='<button class="small" onclick="location.reload()">다시 시도</button> <button class="small" id="lo">로그아웃</button>';$('lo').onclick=()=>pdLogout();}}
+function askInvite(u){showLoad('초대코드를 입력해 주세요',0);$('lact').innerHTML='<input id="inv2" placeholder="초대코드"><button class="go" id="ib">확인</button><button class="small" id="lo2">로그아웃</button>';
+  $('lo2').onclick=()=>pdLogout();
+  $('ib').onclick=async()=>{const nick=decodeNick(u.email);try{await db.doc('users/'+u.uid).set({nick,invite:$('inv2').value.trim(),created:firebase.firestore.FieldValue.serverTimestamp()});$('lact').innerHTML='';start(u);}catch(e){$('lerr').textContent='초대코드가 틀렸어요';}};}
+function decodeNick(email){const s=email.split('@')[0].slice(1),A='abcdefghijklmnopqrstuvwxyz234567';let v=0,b=0;const out=[];for(const ch of s){v=(v<<5)|A.indexOf(ch);b+=5;if(b>=8){out.push((v>>>(b-8))&255);b-=8;}}try{return new TextDecoder().decode(new Uint8Array(out));}catch(e){return 'player'}}
+function tick(){const cur=ls(KEY);if(cur!=null&&cur!==last){last=cur;dirty=true;lt=Date.now();ls('pd_t_'+U.uid,String(lt));}
+  if(dirty&&Date.now()-(tick.up||0)>15000)flush();}
+async function flush(){if(!U||!dirty)return;const cur=ls(KEY);if(cur==null)return;dirty=false;tick.up=Date.now();
+  try{await db.doc('saves/'+U.uid).set({data:cur,t:lt,size:cur.length});syncMsg('☁ 저장됨 '+new Date().toLocaleTimeString());}catch(e){dirty=true;syncMsg('⚠ 서버 저장 실패 (다시 시도할게요)');}}
+function syncMsg(m){try{const d=$('game').contentDocument;const el=d&&d.getElementById('pdSync');if(el)el.textContent=m;}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){tick();flush();}});
+window.addEventListener('pagehide',()=>{tick();flush();});
+window.pdUpload=()=>{if(!U||U.email!==ADMIN)return;const inp=document.createElement('input');inp.type='file';inp.accept='.html,text/html';
+  inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const txt=await f.text();
+    if(!/PUMP DEFENCE/.test(txt)||!/__PD_USER/.test(txt)){alert('펌프디펜스_서버게임.html 파일을 골라 주세요');return;}
+    const n=Math.ceil(txt.length/CHUNK),ver=Date.now();
+    try{for(let i=0;i<n;i++){await db.doc('game/c'+i).set({p:txt.slice(i*CHUNK,(i+1)*CHUNK),ver});}
+      await db.doc('game/meta').set({n,ver,size:txt.length});alert('게임 업데이트 완료! ('+n+'조각) 새로고침하면 새 버전이 적용돼요');location.reload();}
+    catch(e){alert('업로드 실패: '+((e&&e.message)||e));}};
+  inp.click();};
+}
+}
+</script></body></html>
