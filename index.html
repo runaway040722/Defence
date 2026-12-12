@@ -109,10 +109,15 @@ function showNew(){if(document.getElementById('pdNew'))return;const d=document.c
   d.textContent='🔄 새 버전이 나왔어요! 눌러서 적용';d.onclick=async()=>{d.textContent='저장하고 새로고침 중…';tick();dirty=true;await flush();location.reload();};document.body.appendChild(d);}
 
 async function pushRank(cur){try{const S=JSON.parse(cur);const r={nick:NICK,stage:S.cleared||0,inf:S.infBest||0,sv:(S.svBest&&S.svBest.t)||0,svk:(S.svBest&&S.svBest.k)||0,mg:S.mgBest||0,rn:S.rnBest||0,bh:S.bhBest||0,chars:(S.owned||[]).length};
+  try{const pf=$('game').contentWindow.pdProfile;if(pf)r.prof=JSON.parse(JSON.stringify(pf()));}catch(e){}
   const k=JSON.stringify(r);if(k===lastRank)return;r.t=Date.now();await db.doc('ranks/'+U.uid).set(r);lastRank=k;}catch(e){}}
 window.pdRanks=async()=>(await db.collection('ranks').get()).docs.map(d=>Object.assign({id:d.id},d.data()));
 window.pdMembers=async()=>(await db.collection('users').get()).docs.map(d=>({id:d.id,nick:d.data().nick}));
 window.pdUid=()=>U&&U.uid;
+window.pdIsAdmin=()=>!!(U&&U.email===ADMIN);
+window.pdMail=async()=>(await db.collection('mail').get()).docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(b.t||0)-(a.t||0));
+window.pdSendMail=async m=>{m.t=Date.now();await db.doc('mail/m'+m.t).set(m);};
+window.pdDelMail=async id=>{await db.doc('mail/'+id).delete();};
 function syncMsg(m){try{const d=$('game').contentDocument;const el=d&&d.getElementById('pdSync');if(el)el.textContent=m;}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){tick();flush();}});
 window.addEventListener('pagehide',()=>{tick();flush();});
