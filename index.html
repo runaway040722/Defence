@@ -82,7 +82,7 @@ async function start(u){if(started)return;started=true;U=u;const admin=u.email==
     const meta=await db.doc('game/meta').get();
     if(!meta.exists){showLoad('아직 서버에 게임 파일이 없어요',0);if(admin){$('lact').innerHTML='<button class="go" id="upb">📤 게임 파일 올리기</button>';$('upb').onclick=()=>pdUpload();}else $('lerr').textContent='관리자가 게임을 올릴 때까지 기다려 주세요';return;}
     const M=meta.data();let html=ls('pd_game_ver')===String(M.ver)?ls('pd_game_html'):null;
-    if(!html){const parts=[];for(let i=0;i<M.n;i++){showLoad('게임 받는 중… '+(i+1)+'/'+M.n,.15+.7*i/M.n);const d=await db.doc('game/'+(M.fmt===2?'v'+M.ver+'_':'c')+i).get();if(!d.exists)throw new Error('게임 파일 조각이 없어요 ('+i+')');parts.push(d.data().p);}
+    if(!html){const parts=[];for(let i=0;i<M.n;i++){showLoad('새 버전 받아오는 중… '+Math.round((i+1)/M.n*100)+'%',.15+.7*i/M.n);const d=await db.doc('game/'+(M.fmt===2?'v'+M.ver+'_':'c')+i).get();if(!d.exists)throw new Error('게임 파일 조각이 없어요 ('+i+')');parts.push(d.data().p);}
       html=parts.join('');if(M.size&&html.length!==M.size)throw new Error('게임 파일이 업데이트 중이에요. 잠시 후 다시 시도해 주세요');ls('pd_game_ver',null);ls('pd_game_html',html);if(ls('pd_game_html')===html)ls('pd_game_ver',String(M.ver));}
     GVER=M.ver;
     showLoad('세이브 불러오는 중…',.9);
@@ -116,7 +116,7 @@ window.pdMembers=async()=>(await db.collection('users').get()).docs.map(d=>({id:
 window.pdUid=()=>U&&U.uid;
 window.pdIsAdmin=()=>!!(U&&U.email===ADMIN);
 window.pdMail=async()=>(await db.collection('mail').get()).docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(b.t||0)-(a.t||0));
-window.pdSendMail=async m=>{m.t=Date.now();await db.doc('mail/m'+m.t).set(m);};
+window.pdSendMail=async m=>{m=JSON.parse(JSON.stringify(m));m.t=Date.now();await db.doc('mail/m'+m.t).set(m);};
 window.pdDelMail=async id=>{await db.doc('mail/'+id).delete();};
 function syncMsg(m){try{const d=$('game').contentDocument;const el=d&&d.getElementById('pdSync');if(el)el.textContent=m;}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){tick();flush();}});
